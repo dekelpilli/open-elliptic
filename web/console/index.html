@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; font-family: var(--openidea-font-mono, monospace); font-size: var(--openidea-font-size, 13px); }
+  #log { flex: 1; overflow: auto; margin: 0; padding: 6px 8px; white-space: pre-wrap; word-break: break-word; }
+  .code { color: var(--openidea-fg-muted); }
+  .out { color: var(--openidea-fg); }
+  .value { color: var(--openidea-fg-strong); }
+  .error { color: var(--openidea-danger); }
+  form { display: flex; align-items: flex-start; gap: 6px; padding: 4px 8px; border-top: 1px solid var(--openidea-border); }
+  #prompt { padding-top: 3px; color: var(--openidea-accent); white-space: nowrap; }
+  #input { flex: 1; resize: none; font: inherit; padding: 2px 4px; border: none; outline: none; background: var(--openidea-bg-input, transparent); color: inherit; }
+</style>
+</head>
+<body>
+<pre id="log"></pre>
+<form id="form"><span id="prompt">user=&gt;</span><textarea id="input" rows="1" spellcheck="false" aria-label="Clojure form to evaluate"></textarea></form>
+<script>
+  const log = document.getElementById("log");
+  const input = document.getElementById("input");
+  const prompt = document.getElementById("prompt");
+  const history = [];
+  let at = 0;
+
+  function line(text, cls) {
+    if (!text) return;
+    const span = document.createElement("span");
+    span.className = cls;
+    span.textContent = text.endsWith("\n") ? text : text + "\n";
+    log.append(span);
+  }
+
+  openidea.onMessage((raw) => {
+    const m = JSON.parse(raw);
+    const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+    if (m.op === "result") {
+      line(`${m.ns}=> ${m.code}`, "code");
+      line(m.out, m.failed ? "error" : "out");
+      for (const v of m.values) line(v, m.failed ? "error" : "value");
+      prompt.textContent = `${m.ns}=>`;
+    } else if (m.op === "error") {
+      line(m.code, "code");
+      line(m.message, "error");
+    }
+    if (stick) log.scrollTop = log.scrollHeight;
+  });
+
+  function fit() {
+    input.style.height = "auto";
+    input.style.height = input.scrollHeight + "px";
+  }
+
+  function send() {
+    const code = input.value.trim();
+    if (!code) return;
+    history.push(code);
+    at = history.length;
+    input.value = "";
+    fit();
+    openidea.postMessage(JSON.stringify({ op: "eval", code }));
+  }
+
+  input.addEventListener("input", fit);
+  input.addEventListener("keydown", (e) => {
+    const { selectionStart: s, selectionEnd: end, value } = input;
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send();
+    } else if (e.key === "ArrowUp" && s === end && !value.slice(0, s).includes("\n") && at > 0) {
+      e.preventDefault();
+      input.value = history[--at];
+      fit();
+    } else if (e.key === "ArrowDown" && s === end && !value.slice(end).includes("\n") && at < history.length) {
+      e.preventDefault();
+      input.value = ++at < history.length ? history[at] : "";
+      fit();
+    } else if (e.key === "l" && e.ctrlKey) {
+      e.preventDefault();
+      log.textContent = "";
+    }
+  });
+  document.getElementById("form").addEventListener("submit", (e) => (e.preventDefault(), send()));
+  openidea.postMessage(JSON.stringify({ op: "ready" }));
+  input.focus();
+</script>
+</body>
+</html>

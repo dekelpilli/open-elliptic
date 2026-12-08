@@ -17,9 +17,15 @@ This plugin adds:
 - **REPL**: `Clojure: Start REPL` starts an nREPL server on a Unix socket in
   `~/.cache/open-elliptic/` (`lein` or `clojure`, adding nREPL 1.8.0), shown in a terminal tab.
   Send the top form or the form before the caret, load the editor's text, switch namespace or
-  run the namespace's tests; output goes to the `Clojure REPL` output channel and the value is
-  shown as a message. Cancelling the evaluation's progress task interrupts it. Babashka falls back to
+  run the namespace's tests; the value is shown as a message, and the evaluation in the
+  `Clojure REPL` tool window, a console that evaluates what you type (Enter sends, Shift+Enter
+  adds a line, ↑/↓ go through history, Ctrl+L clears). Cancelling the evaluation's progress task interrupts it. Babashka falls back to
   typing into a `bb repl` terminal.
+- **REPL run configurations**: `Clojure REPL › Local` and `Clojure REPL › Remote` in Run › Edit
+  Configurations. Local starts the same nREPL server in the Run tool window, with optional aliases
+  (Clojure CLI) or profiles (Leiningen). Remote connects to a running nREPL server at a host and port
+  (by default from `.nrepl-port`) through a small JVM proxy, since plugins can't open TCP sockets.
+  Only one REPL per project is connected at a time.
 - **Run targets**: `lein test`, `lein run`, `clojure -X:test`.
 
 ## Install

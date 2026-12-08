@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px system-ui, sans-serif; margin: 8px 0; }
+  label { display: grid; grid-template-columns: 9em 1fr; align-items: center; gap: 8px; margin-bottom: 8px; }
+  input, select { font: inherit; padding: 3px 6px; }
+  small { opacity: 0.7; }
+  body:not([data-type="repl-remote"]) .remote { display: none; }
+</style>
+</head>
+<body>
+<label>Run with
+  <select id="tool">
+    <option value="">Detect (project.clj, else deps.edn)</option>
+    <option value="lein">Leiningen</option>
+    <option value="clojure">Clojure CLI</option>
+  </select>
+</label>
+<label>Aliases / profiles <input id="aliases" placeholder="dev,test"></label>
+<label class="remote">Host <input id="host" placeholder="localhost"></label>
+<label class="remote">Port <input id="port" placeholder="from .nrepl-port"></label>
+<small class="remote">Runs a small proxy from the project's REPL socket to the server.</small>
+<script>
+  const rc = openidea.runConfig;
+  const fields = ["tool", "aliases", "host", "port"];
+  const portError = (p) => (!p || (/^\d+$/.test(p) && p > 0 && p < 65536) ? null : "Port must be 1–65535");
+  function render(s) {
+    document.body.dataset.type = s.typeId;
+    for (const k of fields) {
+      const el = document.getElementById(k);
+      if (document.activeElement !== el) el.value = s.params[k] ?? "";
+    }
+    const err = s.typeId === "repl-remote" && portError((s.params.port ?? "").trim());
+    rc.setErrors(err ? { port: err } : {});
+  }
+  for (const k of fields) {
+    document.getElementById(k).addEventListener("input", (e) => rc.patch({ params: { [k]: e.target.value || null } }));
+  }
+  rc.onChange(render);
+  rc.get().then(render);
+</script>
+</body>
+</html>

@@ -28,6 +28,11 @@ title = "Clojure: Start REPL"
 category = "Clojure › REPL"
 
 [[contributes.commands]]
+id = "repl-prepare"
+title = "Clojure: Prepare REPL Configuration"
+category = "Clojure › REPL"
+
+[[contributes.commands]]
 id = "repl-send-top-form"
 title = "Clojure: Send Top Form to REPL"
 category = "Clojure › REPL"
@@ -299,3 +304,28 @@ files = ["deps.edn"]
 command = "clojure"
 args = ["-X:test"]
 test = true
+
+[[contributes.views]]
+id = "repl-console"
+title = "Clojure REPL"
+location = "bottom"
+web = "web/console/index.html"
+
+[[contributes.runConfigTypes]]
+id = "repl-local"
+label = "Local"
+description = "Starts an nREPL server for the project and connects the editor to it."
+group = "Clojure REPL"
+web = "web/repl/index.html"
+height = 160
+prepareCommand = "repl-prepare"
+
+[[contributes.runConfigTypes]]
+id = "repl-remote"
+label = "Remote"
+description = "Connects the editor to a running nREPL server."
+group = "Clojure REPL"
+web = "web/repl/index.html"
+height = 200
+prepareCommand = "repl-prepare"
+defaults = { host = "localhost" }

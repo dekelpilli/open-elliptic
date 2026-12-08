@@ -3,17 +3,22 @@ mod reader;
 
 use openidea_plugin::semantic_tokens::{Document, SemanticToken, SemanticTokens, TokenKind};
 use openidea_plugin::{language_features, Error, Invocation, PickItem, Plugin, Position, Range, TextEdit, TextEditor, host, register_plugin, text};
+use openidea_plugin::views::{View, ViewEvent, Viewport, Views};
 use reader::{Form, Kind};
 use std::collections::HashMap;
 
 const REPL: &str = "clojure-repl";
 const OUTPUT: &str = "Clojure REPL";
+const CONSOLE: &str = "repl-console";
+const HISTORY: usize = 500;
 const NREPL_VERSION: &str = "1.8.0";
 
 #[derive(Default)]
 struct OpenElliptic {
     /// nREPL session per socket.
     sessions: HashMap<String, String>,
+    /// Console messages, oldest first.
+    history: Vec<String>,
     /// Selections that Extend Selection grew from, and the one it last made (path, version, range).
     extended: Vec<(usize, usize)>,
     extended_to: Option<(String, u64, (usize, usize))>,
@@ -30,9 +35,11 @@ struct Eval<'a> {
 }
 
 impl Plugin for OpenElliptic {
-    fn run_command(&mut self, id: &str, ctx: &Invocation, _arg: Option<&str>) -> Result<Option<String>, Error> {
-        if id == "repl-start" {
-            return start_repl(ctx);
+    fn run_command(&mut self, id: &str, ctx: &Invocation, arg: Option<&str>) -> Result<Option<String>, Error> {
+        match id {
+            "repl-start" => return start_repl(ctx),
+            "repl-prepare" => return prepare_repl(ctx, arg.ok_or("run a Clojure REPL configuration instead")?),
+            _ => {}
         }
         let editor = ctx.editor().ok_or("no editor is open")?;
         let doc = editor.document()?;
@@ -104,7 +111,7 @@ fn select(&mut self, editor: &TextEditor, extend: bool, text: &str, version: u64
     /// Evaluates through the project's nREPL socket, else types into the terminal REPL.
     fn send(&mut self, ctx: &Invocation, eval: Eval) -> Result<Option<String>, Error> {
         let socket = socket(ctx)?;
-        let mut client = match nrepl::Client::connect(&socket) {
+        let client = match nrepl::Client::connect(&socket) {
             Ok(c) => c,
             Err(Error::Denied(cap)) => return Err(Error::Denied(cap)),
             Err(e) => {
@@ -114,6 +121,17 @@ fn select(&mut self, editor: &TextEditor, extend: bool, text: &str, version: u64
                     .map_err(|_| Error::Failed(format!("no REPL is running ({e}): start one with Clojure: Start REPL")));
             }
         };
+        let reply = self.evaluate(socket, client, &eval)?;
+        if reply.failed {
+            host::reveal_view(CONSOLE)?;
+            return Err("evaluation failed: see the Clojure REPL console".into());
+        }
+        let last = reply.values.last().map_or("nil", String::as_str);
+        Ok(Some(if last.chars().count() > 200 { format!("{}…", last.chars().take(200).collect::<String>()) } else { last.to_owned() }))
+    }
+
+    /// Evaluates `eval` in the socket's session and records it in the console and output channel.
+    fn evaluate(&mut self, socket: String, mut client: nrepl::Client, eval: &Eval) -> Result<nrepl::Reply, Error> {
         let task = host::begin_task("Evaluating in the REPL", true);
         let mut keep_going = || {
             task.report(0, None, None);
@@ -155,8 +173,9 @@ fn select(&mut self, editor: &TextEditor, extend: bool, text: &str, version: u64
             }
         }
         let reply = reply.ok_or("the nREPL session could not be created")?;
-        let shown = if eval.op == "load-file" { format!("(load-file {})", quote(&eval.path)) } else { eval.code };
-        let mut log = format!("{}=> {shown}\n{}", reply.ns.as_deref().or(eval.ns.as_deref()).unwrap_or("user"), reply.out);
+        let shown = if eval.op == "load-file" { format!("(load-file {})", quote(&eval.path)) } else { eval.code.clone() };
+        let ns = reply.ns.as_deref().or(eval.ns.as_deref()).unwrap_or("user").to_owned();
+        let mut log = format!("{ns}=> {shown}\n{}", reply.out);
         if !log.ends_with('\n') {
             log.push('\n');
         }
@@ -165,12 +184,53 @@ fn select(&mut self, editor: &TextEditor, extend: bool, text: &str, version: u64
             log.push('\n');
         }
         host::output_append(OUTPUT, &log)?;
-        if reply.failed {
-            host::output_reveal(OUTPUT)?;
-            return Err("evaluation failed: see the Clojure REPL output".into());
+        self.post(serde_json::json!({ "op": "result", "ns": ns, "code": shown, "out": reply.out, "values": reply.values, "failed": reply.failed }));
+        Ok(reply)
+    }
+
+    /// Sends `m` to the console and keeps it for a console that opens later.
+    fn post(&mut self, m: serde_json::Value) {
+        let m = m.to_string();
+        // The console may not be open: it asks for the history when it is.
+        let _ = host::post_view_message(CONSOLE, &m);
+        if self.history.len() == HISTORY {
+            self.history.remove(0);
         }
-        let last = reply.values.last().map_or("nil", String::as_str);
-        Ok(Some(if last.chars().count() > 200 { format!("{}…", last.chars().take(200).collect::<String>()) } else { last.to_owned() }))
+        self.history.push(m);
+    }
+
+    /// A message from the console page.
+    fn console(&mut self, ctx: &Invocation, msg: &str) -> Result<(), Error> {
+        let msg: serde_json::Value = serde_json::from_str(msg).map_err(|e| Error::Invalid(e.to_string()))?;
+        match msg["op"].as_str() {
+            Some("ready") => {
+                self.history.iter().try_for_each(|m| host::post_view_message(CONSOLE, m))
+            }
+            Some("eval") => {
+                let code = msg["code"].as_str().unwrap_or_default().to_owned();
+                let socket = socket(ctx)?;
+                let eval = Eval { op: "eval", code, ns: None, path: "REPL".into(), line: 1, column: 1 };
+                if let Err(e) = nrepl::Client::connect(&socket).and_then(|client| self.evaluate(socket, client, &eval)) {
+                    let message = format!("{e}: start a REPL with a Clojure REPL run configuration or Clojure: Start REPL");
+                    self.post(serde_json::json!({ "op": "error", "code": eval.code, "message": message }));
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+impl Views for OpenElliptic {
+    fn render(&mut self, _view: &str, _viewport: Option<Viewport>, _ctx: &Invocation) -> Result<View, Error> {
+        Ok(View::message("The REPL console is the plugin's page."))
+    }
+
+    fn handle(&mut self, view: &str, event: ViewEvent, ctx: &Invocation) -> Result<(), Error> {
+        match event {
+            ViewEvent::Message(m) if view == CONSOLE => self.console(ctx, &m),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -193,6 +253,76 @@ fn nrepl_server(name: &str) -> String {
          (.mkdirs (.getParentFile f)) (.delete f) (require 'nrepl.cmdline) \
          ((resolve 'nrepl.cmdline/-main) \"--socket\" (str f)))"
     )
+}
+
+/// Clojure that forwards `name`'s socket to the nREPL server at `host`:`port`, one connection per client.
+fn nrepl_proxy(name: &str, host: &str, port: u16) -> String {
+    format!(
+        "(let [f (java.io.File. (System/getProperty \"user.home\") \".cache/open-elliptic/{name}.sock\") \
+         server (java.nio.channels.ServerSocketChannel/open java.net.StandardProtocolFamily/UNIX)] \
+         (.mkdirs (.getParentFile f)) (.delete f) (.bind server (java.net.UnixDomainSocketAddress/of (.toPath f))) \
+         (println \"Forwarding\" (str f) \"to\" {target}) \
+         (while true (let [c (.accept server)] (future (try (with-open [c c s (java.net.Socket. {host} {port})] \
+         (let [pipe (fn [in out] (future (try (let [b (byte-array 65536)] \
+         (loop [] (let [n (.read in b)] (when (pos? n) (.write out b 0 n) (.flush out) (recur))))) (catch Exception _)) \
+         (.close c) (.close s)))] \
+         (pipe (java.nio.channels.Channels/newInputStream c) (.getOutputStream s)) \
+         @(pipe (.getInputStream s) (java.nio.channels.Channels/newOutputStream c)))) \
+         (catch Exception e (println \"Connection failed:\" (.getMessage e))))))))",
+        host = quote(host),
+        target = quote(&format!("{host}:{port}")),
+    )
+}
+
+/// The program and arguments that run `code` with nREPL on the classpath, with extra aliases (Clojure CLI)
+/// or profiles (Leiningen).
+fn repl_command(tool: &str, aliases: &str, code: &str) -> Result<(String, Vec<String>), Error> {
+    let aliases: Vec<&str> = aliases.split([',', ':', ' ']).filter(|a| !a.is_empty()).collect();
+    let mut args: Vec<String> = Vec::new();
+    match tool {
+        "lein" => {
+            if !aliases.is_empty() {
+                args.push("with-profile".into());
+                args.push(aliases.iter().map(|a| format!("+{a}")).collect::<Vec<_>>().join(","));
+            }
+            let dep = format!("[nrepl/nrepl \"{NREPL_VERSION}\"]");
+            args.extend(["update-in", ":dependencies", "conj", &dep, "--", "run", "-m", "clojure.main", "-e", code].map(String::from));
+        }
+        "clojure" => {
+            let deps = format!("{{:deps {{nrepl/nrepl {{:mvn/version \"{NREPL_VERSION}\"}}}}}}");
+            let main = format!("-M{}", aliases.iter().map(|a| format!(":{a}")).collect::<String>());
+            args.extend(["-Sdeps", &deps, &main, "-e", code].map(String::from));
+        }
+        t => return Err(Error::Invalid(format!("unknown REPL tool: {t}"))),
+    }
+    Ok((tool.to_owned(), args))
+}
+
+/// `prepareCommand` of the Local and Remote REPL configurations: the command line for `snapshot`.
+fn prepare_repl(ctx: &Invocation, snapshot: &str) -> Result<Option<String>, Error> {
+    let project = ctx.project().ok_or("open a project first")?;
+    let snap: serde_json::Value = serde_json::from_str(snapshot).map_err(|e| Error::Invalid(e.to_string()))?;
+    let param = |k: &str| snap["params"][k].as_str().map(str::trim).filter(|s| !s.is_empty());
+    let name = socket_name(&project.root()?);
+    let tool = match param("tool") {
+        Some(t) => t,
+        None if project.exists("project.clj")? => "lein",
+        None => "clojure",
+    };
+    let code = if snap["typeId"] == "repl-remote" {
+        let host = param("host").unwrap_or("localhost");
+        let port = match param("port") {
+            Some(p) => p.to_owned(),
+            None => project.read_file(".nrepl-port").map_err(|_| "set a port: the project has no .nrepl-port file")?,
+        };
+        let port = port.trim().parse().map_err(|_| Error::Invalid(format!("not a port: {port}")))?;
+        nrepl_proxy(&name, host, port)
+    } else {
+        nrepl_server(&name)
+    };
+    let (command, args) = repl_command(tool, param("aliases").unwrap_or(""), &code)?;
+    let _ = host::reveal_view(CONSOLE);
+    Ok(Some(serde_json::json!({ "command": command, "args": args }).to_string()))
 }
 
 fn byte(text: &str, pos: Position) -> Result<usize, Error> {
@@ -237,11 +367,12 @@ fn start_repl(ctx: &Invocation) -> Result<Option<String>, Error> {
         let key = host::pick("Start REPL with", &items)?.ok_or(Error::Cancelled)?;
         found.into_iter().find(|t| t.1 == key).ok_or(Error::Cancelled)?
     };
-    let cmd = host::Command::new(program);
     let cmd = match *program {
-        "lein" => cmd.args(["update-in", ":dependencies", "conj", &format!("[nrepl/nrepl \"{NREPL_VERSION}\"]"), "--", "run", "-m", "clojure.main", "-e", &server]),
-        "clojure" => cmd.args(["-Sdeps", &format!("{{:deps {{nrepl/nrepl {{:mvn/version \"{NREPL_VERSION}\"}}}}}}"), "-M", "-e", &server]),
-        _ => cmd.arg("repl"),
+        "bb" => host::Command::new("bb").arg("repl"),
+        tool => {
+            let (program, args) = repl_command(tool, "", &server)?;
+            host::Command::new(&program).args(&args)
+        }
     };
     host::open_terminal_session(REPL, "Clojure REPL", &cmd)?;
     Ok(None)
@@ -329,11 +460,22 @@ impl Lines {
     }
 }
 
-register_plugin!(OpenElliptic, semantic_tokens, language_features);
+register_plugin!(OpenElliptic, semantic_tokens, language_features, views);
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repl_commands_add_aliases_and_profiles() {
+        let (_, lein) = repl_command("lein", ":dev, test", "(x)").unwrap();
+        assert_eq!(lein[..3], ["with-profile", "+dev,+test", "update-in"]);
+        assert_eq!(lein.last().unwrap(), "(x)");
+        let (_, clj) = repl_command("clojure", "dev:test", "(x)").unwrap();
+        assert_eq!(clj[2..], ["-M:dev:test", "-e", "(x)"]);
+        assert_eq!(repl_command("clojure", "", "(x)").unwrap().1[2], "-M");
+        assert!(repl_command("bb", "", "(x)").is_err());
+    }
 
     #[test]
     fn highlights_lexical_tokens_and_discarded_forms() {
