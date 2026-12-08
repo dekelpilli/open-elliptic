@@ -2,7 +2,7 @@ mod nrepl;
 mod reader;
 
 use openidea_plugin::semantic_tokens::{Document, SemanticToken, SemanticTokens, TokenKind};
-use openidea_plugin::{Error, Invocation, PickItem, Plugin, Position, Range, TextEdit, TextEditor, host, register_plugin, text};
+use openidea_plugin::{language_features, Error, Invocation, PickItem, Plugin, Position, Range, TextEdit, TextEditor, host, register_plugin, text};
 use reader::{Form, Kind};
 use std::collections::HashMap;
 
@@ -14,6 +14,9 @@ const NREPL_VERSION: &str = "1.8.0";
 struct OpenElliptic {
     /// nREPL session per socket.
     sessions: HashMap<String, String>,
+    /// Selections that Extend Selection grew from, and the one it last made (path, version, range).
+    extended: Vec<(usize, usize)>,
+    extended_to: Option<(String, u64, (usize, usize))>,
 }
 
 /// What to evaluate, and where it came from.
@@ -52,6 +55,9 @@ impl Plugin for OpenElliptic {
                 self.send(ctx, Eval { op: "load-file", ..code_eval(doc.text.clone()) })?;
                 code_eval(format!("(do (require 'clojure.test) (clojure.test/run-tests '{ns}))"))
             }
+            "extend-selection" | "shrink-selection" => {
+                return self.select(&editor, id == "extend-selection", &doc.text, doc.version, (start.min(caret), start.max(caret)));
+            }
             op => {
                 let change = reader::paredit(op, &doc.text, (start.min(caret), start.max(caret))).ok_or("nothing to do here")?;
                 return apply(&editor, doc.version, &doc.text, &change);
@@ -62,6 +68,26 @@ impl Plugin for OpenElliptic {
 }
 
 impl OpenElliptic {
+fn select(&mut self, editor: &TextEditor, extend: bool, text: &str, version: u64, sel: (usize, usize)) -> Result<Option<String>, Error> {
+    let here = Some((editor.path(), version, sel));
+    if self.extended_to != here {
+        self.extended.clear();
+    }
+    let next = if extend {
+        let next = reader::selection_ranges(text, sel.0)
+            .into_iter()
+            .find(|&(a, b)| a <= sel.0 && sel.1 <= b && (a, b) != sel)
+            .ok_or("nothing to do here")?;
+        self.extended.push(sel);
+        next
+    } else {
+        self.extended.pop().ok_or("nothing to do here")?
+    };
+    self.extended_to = Some((editor.path(), version, next));
+    editor.set_selections(&[Range { start: text::position(text, next.0), end: text::position(text, next.1) }])?;
+    Ok(None)
+}
+
     /// Evaluates through the project's nREPL socket, else types into the terminal REPL.
     fn send(&mut self, ctx: &Invocation, eval: Eval) -> Result<Option<String>, Error> {
         let socket = socket(ctx)?;
@@ -266,6 +292,17 @@ fn collect_discarded(src: &str, forms: &[Form], out: &mut Vec<(usize, usize)>) {
     }
 }
 
+impl language_features::LanguageFeatures for OpenElliptic {
+    fn selection_ranges(&mut self, doc: &language_features::Document, at: Position) -> Vec<Range> {
+        let Ok(caret) = byte(&doc.text, at) else { return Vec::new() };
+        let lines = Lines::new(&doc.text);
+        reader::selection_ranges(&doc.text, caret)
+            .into_iter()
+            .map(|(a, b)| Range { start: lines.position(&doc.text, a), end: lines.position(&doc.text, b) })
+            .collect()
+    }
+}
+
 struct Lines(Vec<usize>);
 
 impl Lines {
@@ -279,7 +316,7 @@ impl Lines {
     }
 }
 
-register_plugin!(OpenElliptic, semantic_tokens);
+register_plugin!(OpenElliptic, semantic_tokens, language_features);
 
 #[cfg(test)]
 mod tests {

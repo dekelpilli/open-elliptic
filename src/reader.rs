@@ -203,6 +203,31 @@ pub fn top_form_at(forms: &[Form], caret: usize) -> Option<&Form> {
     index_at(forms, caret).map(|i| &forms[i])
 }
 
+/// Extend Selection chain at the caret, innermost first: each form, then its contents, outwards.
+pub fn selection_ranges(text: &str, caret: usize) -> Vec<(usize, usize)> {
+    let forms = parse(text);
+    let mut chain = vec![(0, text.len())];
+    let mut level = &forms[..];
+    while let Some(f) = level
+        .iter()
+        .find(|f| f.start <= caret && caret < f.end)
+        .or_else(|| level.iter().find(|f| f.end == caret))
+    {
+        chain.push((f.start, f.end));
+        match f.inner() {
+            Some((a, b)) if a <= caret && caret <= b => {
+                chain.push((a, b));
+                level = &f.children;
+            }
+            _ => break,
+        }
+    }
+    chain.dedup();
+    chain.retain(|(a, b)| a < b);
+    chain.reverse();
+    chain
+}
+
 /// The namespace of the first `(ns …)` form.
 pub fn namespace(text: &str) -> Option<&str> {
     let forms = parse(text);
@@ -423,6 +448,24 @@ pub fn paredit(op: &str, text: &str, sel: (usize, usize)) -> Option<Change> {
             Some(Change { edits: vec![], caret: target })
         }
         "forward-out" => Some(Change { edits: vec![], caret: path.last()?.end }),
+        "backward-out" => Some(Change { edits: vec![], caret: path.last()?.start }),
+        "move-into-forward" => {
+            let list = level.iter().find(|f| f.end > caret && f.open.is_some_and(|o| o.0 >= caret))?;
+            Some(Change { edits: vec![], caret: list.open?.1 })
+        }
+        "move-into-backward" => {
+            let list = level.iter().rev().find(|f| f.start < caret && f.close.is_some_and(|c| c.1 <= caret))?;
+            Some(Change { edits: vec![], caret: list.close?.0 })
+        }
+        "close-newline" => {
+            let list = *path.last()?;
+            let close = list.close?.1;
+            let line_start = text[..list.start].rfind('\n').map_or(0, |i| i + 1);
+            let indent = " ".repeat(text[line_start..list.start].chars().count());
+            let gap = text[close..].find(|c: char| !ws(c)).map_or(text.len(), |i| close + i);
+            let edits = vec![edit(close, gap, &format!("\n{indent}"))];
+            Some(Change { edits, caret: close + 1 + indent.len() })
+        }
         "move-form-down" | "move-form-up" => {
             let i = index_at(level, caret)?;
             let j = if op == "move-form-down" { i + 1 } else { i.checked_sub(1)? };
@@ -477,6 +520,10 @@ mod tests {
             ("move-forward", "(a b|) c", "(a b)| c"),
             ("move-backward", "(a b|)", "(a |b)"),
             ("forward-out", "(a (b|) c)", "(a (b)| c)"),
+            ("backward-out", "(a (b|) c)", "(a |(b) c)"),
+            ("move-into-forward", "(a| b [c d])", "(a b [|c d])"),
+            ("move-into-backward", "({:a 1} b| c)", "({:a 1|} b c)"),
+            ("close-newline", "(let [x 1]\n  (f| x) y)", "(let [x 1]\n  (f x)\n  |y)"),
             ("move-form-down", "(|aa b c)", "(b |aa c)"),
             ("move-form-up", "(a b |cc)", "(a |cc b)"),
         ];
@@ -485,6 +532,15 @@ mod tests {
         }
         assert_eq!(run("slurp-forward", "(a|)"), None);
         assert_eq!(run("join", "(a) |[b]"), None);
+    }
+
+    #[test]
+    fn selection_chain() {
+        let text = "(ns a) (defn f [x] (inc 'x))";
+        let at = text.find("'x").unwrap() + 1;
+        let got: Vec<_> = selection_ranges(text, at).into_iter().map(|(a, b)| &text[a..b]).collect();
+        assert_eq!(got, ["'x", "inc 'x", "(inc 'x)", "defn f [x] (inc 'x)", "(defn f [x] (inc 'x))", text]);
+        assert_eq!(selection_ranges(text, 0)[0], (0, 6));
     }
 
     #[test]

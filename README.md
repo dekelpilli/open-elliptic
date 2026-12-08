@@ -8,8 +8,11 @@ This plugin adds:
 
 - **Highlighting**: strings, comments, numbers, keywords, regexes, chars, and `#_` forms shown as comments.
 - **Structural editing** (`Clojure › Structural Editing` in Find Action): slurp/barf, splice,
-  raise, kill, kill sexp, wrap with `()` `[]` `{}` `""`, split, join, move forward/backward/out,
-  move form up/down.
+  raise, kill, kill sexp, wrap with `()` `[]` `{}` `""`, split, join, move forward/backward, into and out of
+  forms in either direction, close and newline, move form up/down.
+- **Extend / Shrink Selection** (`Ctrl+W` / `Ctrl+Shift+W`): selects the form at the caret, then
+  the enclosing list's contents, then the whole list, and so on outwards. For ⌥↑ / ⌥↓, see
+  [MANUAL_STEPS.md](MANUAL_STEPS.md).
 - **REPL**: `Clojure: Start REPL` starts an nREPL server on a Unix socket in
   `~/.cache/open-elliptic/` (`lein` or `clojure`, adding nREPL 1.8.0), shown in a terminal tab.
   Send the top form or the form before the caret, load the editor's text, switch namespace or

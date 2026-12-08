@@ -18,7 +18,7 @@ optional = ["process:lein", "process:clojure", "process:bb", "ipc:~/.cache/open-
 "ipc:~/.cache/open-elliptic/*" = "Talks to the nREPL server that Start REPL opens on a socket in this folder. Without it, only the Babashka terminal REPL works."
 
 [[contributes.providers]]
-kinds = ["semantic-tokens"]
+kinds = ["semantic-tokens", "selection-ranges"]
 languages = ["clojure"]
 
 [[contributes.commands]]
@@ -153,8 +153,44 @@ category = "Clojure › Structural Editing"
 when = "editorFocus && editorLangId == clojure"
 
 [[contributes.commands]]
+id = "extend-selection"
+title = "Clojure: Extend Selection"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "shrink-selection"
+title = "Clojure: Shrink Selection"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
 id = "forward-out"
 title = "Clojure: Move Forward Out of Sexp"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "backward-out"
+title = "Clojure: Move Backward Out of Sexp"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "move-into-forward"
+title = "Clojure: Move Forward Into Sexp"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "move-into-backward"
+title = "Clojure: Move Backward Into Sexp"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "close-newline"
+title = "Clojure: Close Sexp and Newline"
 category = "Clojure › Structural Editing"
 when = "editorFocus && editorLangId == clojure"
 
@@ -169,6 +205,22 @@ id = "move-form-down"
 title = "Clojure: Move Form Down"
 category = "Clojure › Structural Editing"
 when = "editorFocus && editorLangId == clojure"
+
+[[contributes.keymaps]]
+command = "extend-selection"
+key = "Ctrl+W"
+
+[[contributes.keymaps]]
+command = "shrink-selection"
+key = "Ctrl+Shift+W"
+
+[[contributes.keymaps]]
+command = "move-forward"
+key = "Alt+Right"
+
+[[contributes.keymaps]]
+command = "move-backward"
+key = "Alt+Left"
 
 [[contributes.keymaps]]
 command = "repl-send-top-form"
