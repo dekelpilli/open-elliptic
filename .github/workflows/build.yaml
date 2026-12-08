@@ -1,0 +1,45 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target wasm32-wasip2 && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install openidea-plugin (same tag as the SDK)
+        run: |
+          tag=$(grep -oP 'openidea".*tag = "\K[^"]+' Cargo.toml)
+          mkdir -p ~/.local/bin
+          gh release download "$tag" -R l0ng-ai/openidea -p openidea-plugin-linux-x86_64.gz -O - | gunzip > ~/.local/bin/openidea-plugin
+          chmod +x ~/.local/bin/openidea-plugin
+          echo ~/.local/bin >> "$GITHUB_PATH"
+      - run: cargo test
+      - run: openidea-plugin build
+      - name: Pack
+        env:
+          KEY: ${{ secrets.OPENIDEA_PLUGIN_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then openidea-plugin pack; exit; fi
+          printf '%s' "$KEY" > "$RUNNER_TEMP/publisher.key"
+          openidea-plugin pack --key "$RUNNER_TEMP/publisher.key" --publisher open-elliptic
+          rm "$RUNNER_TEMP/publisher.key"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-elliptic
+          path: '*.oiplugin'
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create "$GITHUB_REF_NAME" *.oiplugin --generate-notes

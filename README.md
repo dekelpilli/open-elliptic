@@ -22,6 +22,23 @@ This plugin adds:
   typing into a `bb repl` terminal.
 - **Run targets**: `lein test`, `lein run`, `clojure -X:test`.
 
+## Install
+
+CI builds an `open-elliptic.clojure-<version>.oiplugin` package on every push.
+
+1. Download it:
+   - a release: the `.oiplugin` asset on the [Releases](https://github.com/dekelpilli/open-elliptic/releases) page
+     (published for each `v*` tag), or
+   - the latest build: open a successful run of the
+     [Build workflow](https://github.com/dekelpilli/open-elliptic/actions/workflows/build.yaml), download the
+     `open-elliptic` artifact and unzip it to get the `.oiplugin`.
+2. In OpenIDEA: Settings › Plugins › gear menu › **Install Plugin from Package File…**, and pick the `.oiplugin`.
+3. Grant the permissions it asks for. The package is signed by publisher `open-elliptic`; OpenIDEA
+   doesn't know that publisher unless it's in a marketplace index you use, so the dialog may still
+   say it isn't from a trusted publisher.
+
+Then see [MANUAL_STEPS.md](MANUAL_STEPS.md) for the settings the plugin can't make itself.
+
 ## Build and run
 
 ```sh
