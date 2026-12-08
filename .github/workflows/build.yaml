@@ -16,7 +16,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --target wasm32-wasip2 && rustup default stable
       - uses: Swatinem/rust-cache@v2
       - name: Install openidea-plugin (same tag as the SDK)
@@ -36,7 +36,7 @@ jobs:
           printf '%s' "$KEY" > "$RUNNER_TEMP/publisher.key"
           openidea-plugin pack --key "$RUNNER_TEMP/publisher.key" --publisher open-elliptic
           rm "$RUNNER_TEMP/publisher.key"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: open-elliptic
           path: '*.oiplugin'
