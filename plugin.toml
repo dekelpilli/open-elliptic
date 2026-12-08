@@ -1,0 +1,226 @@
+id = "open-elliptic.clojure"
+name = "OpenElliptic"
+version = "0.1.0"
+description = "Clojure editing on top of clojure-lsp: lexical highlighting, structural (paredit) editing, a REPL driven from the editor, and Leiningen / Clojure CLI run targets."
+license = "MIT"
+categories = ["languages"]
+engines.openidea = "^1.21"
+wasm = "dist/plugin.wasm"
+
+[capabilities]
+required = ["editor.read", "editor.write", "project.read"]
+optional = ["process:lein", "process:clojure", "process:bb", "ipc:~/.cache/open-elliptic/*"]
+
+[capabilities.reasons]
+"process:lein" = "Starts a Leiningen REPL."
+"process:clojure" = "Starts a Clojure CLI REPL."
+"process:bb" = "Starts a Babashka REPL."
+"ipc:~/.cache/open-elliptic/*" = "Talks to the nREPL server that Start REPL opens on a socket in this folder. Without it, only the Babashka terminal REPL works."
+
+[[contributes.providers]]
+kinds = ["semantic-tokens"]
+languages = ["clojure"]
+
+[[contributes.commands]]
+id = "repl-start"
+title = "Clojure: Start REPL"
+category = "Clojure › REPL"
+
+[[contributes.commands]]
+id = "repl-send-top-form"
+title = "Clojure: Send Top Form to REPL"
+category = "Clojure › REPL"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "repl-send-form"
+title = "Clojure: Send Form Before Caret to REPL"
+category = "Clojure › REPL"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "repl-load-file"
+title = "Clojure: Load File in REPL"
+category = "Clojure › REPL"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "repl-switch-ns"
+title = "Clojure: Switch REPL Namespace"
+category = "Clojure › REPL"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "repl-run-ns-tests"
+title = "Clojure: Run Namespace Tests in REPL"
+category = "Clojure › REPL"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "slurp-forward"
+title = "Clojure: Slurp Forwards"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "slurp-backward"
+title = "Clojure: Slurp Backwards"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "barf-forward"
+title = "Clojure: Barf Forwards"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "barf-backward"
+title = "Clojure: Barf Backwards"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "splice"
+title = "Clojure: Splice Sexp"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "raise"
+title = "Clojure: Raise"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "kill-sexp"
+title = "Clojure: Kill Sexp"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "kill"
+title = "Clojure: Kill"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "wrap-paren"
+title = "Clojure: Wrap with ()"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "wrap-bracket"
+title = "Clojure: Wrap with []"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "wrap-brace"
+title = "Clojure: Wrap with {}"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "wrap-quote"
+title = "Clojure: Wrap with \"\""
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "split"
+title = "Clojure: Split"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "join"
+title = "Clojure: Join"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "move-forward"
+title = "Clojure: Move Forward"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "move-backward"
+title = "Clojure: Move Backward"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "forward-out"
+title = "Clojure: Move Forward Out of Sexp"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "move-form-up"
+title = "Clojure: Move Form Up"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "move-form-down"
+title = "Clojure: Move Form Down"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.keymaps]]
+command = "repl-send-top-form"
+key = "Ctrl+Shift+P"
+
+[[contributes.keymaps]]
+command = "repl-load-file"
+key = "Ctrl+Shift+L"
+
+[[contributes.keymaps]]
+command = "slurp-forward"
+key = "Ctrl+Shift+0"
+
+[[contributes.keymaps]]
+command = "slurp-backward"
+key = "Ctrl+Shift+9"
+
+[[contributes.keymaps]]
+command = "barf-forward"
+key = "Ctrl+Alt+Shift+0"
+
+[[contributes.keymaps]]
+command = "barf-backward"
+key = "Ctrl+Alt+Shift+9"
+
+[[contributes.keymaps]]
+command = "splice"
+key = "Ctrl+Alt+S"
+
+[[contributes.keymaps]]
+command = "raise"
+key = "Ctrl+Alt+R"
+
+[[contributes.runDetectors]]
+id = "lein-test"
+name = "lein test"
+files = ["project.clj"]
+command = "lein"
+args = ["test"]
+test = true
+
+[[contributes.runDetectors]]
+id = "lein-run"
+name = "lein run"
+files = ["project.clj"]
+command = "lein"
+args = ["run"]
+
+[[contributes.runDetectors]]
+id = "clojure-test"
+name = "clojure -X:test"
+files = ["deps.edn"]
+command = "clojure"
+args = ["-X:test"]
+test = true
