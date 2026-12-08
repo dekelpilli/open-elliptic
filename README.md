@@ -8,7 +8,8 @@ This plugin adds:
 
 - **Highlighting**: strings, comments, numbers, keywords, regexes, chars, and `#_` forms shown as comments.
 - **Structural editing** (`Clojure › Structural Editing` in Find Action): slurp/barf, splice,
-  raise, kill, kill sexp, wrap with `()` `[]` `{}` `""`, split, join, move forward/backward, into and out of
+  raise, splice killing forwards/backwards, kill (to the end of the line, keeping forms whole),
+  kill sexp and copy as kill (to the clipboard), wrap with `()` `[]` `{}` `""`, split, join, move forward/backward, into and out of
   forms in either direction, close and newline, move form up/down.
 - **Extend / Shrink Selection** (`Ctrl+W` / `Ctrl+Shift+W`): selects the form at the caret, then
   the enclosing list's contents, then the whole list, and so on outwards. For ⌥↑ / ⌥↓, see

@@ -372,11 +372,34 @@ pub fn paredit(op: &str, text: &str, sel: (usize, usize)) -> Option<Change> {
             Some(Change { edits: vec![edit(form.start, form.end + trailing, "")], caret: form.start })
         }
         "kill" => {
+            let line_end = text[caret..].find('\n').map_or(text.len(), |i| caret + i);
             let end = match level.iter().find(|f| f.kind == Kind::Str && f.start < caret && caret < f.end) {
-                Some(s) => s.end - 1,
-                None => path.last()?.inner()?.1,
+                Some(s) => (s.end - 1).min(line_end),
+                None => {
+                    let limit = path.last().map_or(Some(text.len()), |l| l.inner().map(|i| i.1))?;
+                    // Take whole forms: one that starts before the line ends takes the rest of its own last line too.
+                    let mut end = line_end.min(limit);
+                    while let Some(f) = level.iter().find(|f| f.start < end && f.end > end) {
+                        end = text[f.end..].find('\n').map_or(text.len(), |i| f.end + i).min(limit);
+                    }
+                    if end == caret && line_end < limit { line_end + 1 } else { end }
+                }
             };
             (end > caret).then(|| Change { edits: vec![edit(caret, end, "")], caret })
+        }
+        "splice-killing-forward" => {
+            let list = *path.last()?;
+            let (open, close) = (list.open?, list.close?);
+            let from = level.iter().find(|f| f.start < caret && caret < f.end).map_or(caret, |f| f.end);
+            let from = open.1 + text[open.1..from].trim_end_matches(ws).len();
+            Some(Change::mapped(vec![edit(list.start, open.1, ""), edit(from, close.1, "")], from))
+        }
+        "splice-killing-backward" => {
+            let list = *path.last()?;
+            let close = list.close?;
+            let to = level.iter().find(|f| f.start < caret && caret < f.end).map_or(caret, |f| f.start);
+            let to = close.0 - text[to..close.0].trim_start_matches(ws).len();
+            Some(Change { edits: vec![edit(list.start, to, ""), edit(close.0, close.1, "")], caret: list.start })
         }
         "wrap-paren" | "wrap-bracket" | "wrap-brace" => {
             let (open, close) = match op {
@@ -509,6 +532,13 @@ mod tests {
             ("kill-sexp", "(a |b c)", "(a |c)"),
             ("kill", "(a |b c)", "(a |)"),
             ("kill", "(a \"x|yz\")", "(a \"x|\")"),
+            ("kill", "(a |b (c\n d) e\n f)", "(a |\n f)"),
+            ("kill", "(a b|\n  c)", "(a b|  c)"),
+            ("kill", "|(a)\n(b)", "|\n(b)"),
+            ("kill", "|(defmethod f :k [_ {:keys [t]}]\n  (case t\n    \"a\" [\"x\"]))\n", "|\n"),
+            ("splice-killing-forward", "(x (a b| c d))", "(x a b|)"),
+            ("splice-killing-forward", "(a |b c)", "a|"),
+            ("splice-killing-backward", "(x (a b |c d))", "(x |c d)"),
             ("wrap-paren", "(a |b c)", "(a (|b) c)"),
             ("wrap-bracket", "|x", "[|x]"),
             ("wrap-quote", "|a\\b", "\"|a\\\\b\""),

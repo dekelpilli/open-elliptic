@@ -59,7 +59,20 @@ impl Plugin for OpenElliptic {
                 return self.select(&editor, id == "extend-selection", &doc.text, doc.version, (start.min(caret), start.max(caret)));
             }
             op => {
+                let copy_only = op == "copy-as-kill";
+                let op = if copy_only { "kill" } else { op };
                 let change = reader::paredit(op, &doc.text, (start.min(caret), start.max(caret))).ok_or("nothing to do here")?;
+                if matches!(op, "kill" | "kill-sexp") {
+                    let e = &change.edits[0];
+                    let killed = &doc.text[e.start..e.end];
+                    host::copy_to_clipboard(if op == "kill-sexp" { killed.trim_end() } else { killed }).map_err(|e| match e {
+                        Error::Denied(_) => "allow the clipboard permission in Settings › Plugins".into(),
+                        e => e,
+                    })?;
+                    if copy_only {
+                        return Ok(None);
+                    }
+                }
                 return apply(&editor, doc.version, &doc.text, &change);
             }
         };

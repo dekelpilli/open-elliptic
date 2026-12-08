@@ -15,6 +15,15 @@ have to be added by hand:
 Both commands only run in Clojure editors, so other languages keep the built-in Extend / Shrink
 Selection on the same keys.
 
+## Ctrl+K / ⌥⌘K for Kill / Kill Sexp
+
+`Ctrl+K` is taken by Cut to Line End and `⌥⌘K` by Commit and Push, so the plugin can't bind them.
+In Settings › Keymap, add `Ctrl+K` to `Clojure: Kill` and `⌥⌘K` to `Clojure: Kill Sexp`. Other
+languages keep the built-in actions. `Clojure: Copy as Kill` is already on `Ctrl+Shift+K`.
+
+Allow the plugin's optional `clipboard` permission when asked: Kill, Kill Sexp and Copy as Kill
+put the text on the clipboard, and stop before deleting anything without it.
+
 ## Navigating into library sources
 
 clojure-lsp's default `zipfile://` URIs don't open in OpenIDEA. Add this to

@@ -1,6 +1,6 @@
 id = "open-elliptic.clojure"
 name = "OpenElliptic"
-version = "0.1.0"
+version = "0.2.0"
 description = "Clojure editing on top of clojure-lsp: lexical highlighting, structural (paredit) editing, a REPL driven from the editor, and Leiningen / Clojure CLI run targets."
 license = "MIT"
 categories = ["languages"]
@@ -9,13 +9,14 @@ wasm = "dist/plugin.wasm"
 
 [capabilities]
 required = ["editor.read", "editor.write", "project.read"]
-optional = ["process:lein", "process:clojure", "process:bb", "ipc:~/.cache/open-elliptic/*"]
+optional = ["process:lein", "process:clojure", "process:bb", "ipc:~/.cache/open-elliptic/*", "clipboard"]
 
 [capabilities.reasons]
 "process:lein" = "Starts a Leiningen REPL."
 "process:clojure" = "Starts a Clojure CLI REPL."
 "process:bb" = "Starts a Babashka REPL."
 "ipc:~/.cache/open-elliptic/*" = "Talks to the nREPL server that Start REPL opens on a socket in this folder. Without it, only the Babashka terminal REPL works."
+"clipboard" = "Kill and Kill Sexp cut to the clipboard, and Copy as Kill copies. Without it, they stop before deleting anything."
 
 [[contributes.providers]]
 kinds = ["semantic-tokens", "selection-ranges"]
@@ -101,6 +102,24 @@ when = "editorFocus && editorLangId == clojure"
 [[contributes.commands]]
 id = "kill"
 title = "Clojure: Kill"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "copy-as-kill"
+title = "Clojure: Copy as Kill"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "splice-killing-forward"
+title = "Clojure: Splice Sexp Killing Forwards"
+category = "Clojure › Structural Editing"
+when = "editorFocus && editorLangId == clojure"
+
+[[contributes.commands]]
+id = "splice-killing-backward"
+title = "Clojure: Splice Sexp Killing Backwards"
 category = "Clojure › Structural Editing"
 when = "editorFocus && editorLangId == clojure"
 
@@ -205,6 +224,10 @@ id = "move-form-down"
 title = "Clojure: Move Form Down"
 category = "Clojure › Structural Editing"
 when = "editorFocus && editorLangId == clojure"
+
+[[contributes.keymaps]]
+command = "copy-as-kill"
+key = "Ctrl+Shift+K"
 
 [[contributes.keymaps]]
 command = "extend-selection"
